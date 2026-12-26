@@ -1,10 +1,12 @@
 # RuleFlow Engine
 
-**A deterministic rule evaluation and workflow engine for native Rust, WebAssembly and HTTP applications.**
+**A deterministic decision and workflow engine with a resumable interpreter, explainable execution traces and native/WebAssembly targets.**
 
-[![CI](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/ci.yml) [![Security](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/security.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/ruleflow-br/ruleflow-engine-oss/blob/main/LICENSE) [![Release v0.12.0](https://img.shields.io/badge/release-v0.12.0-blue)](https://github.com/ruleflow-br/ruleflow-engine-oss/releases/tag/v0.12.0) [![Rust MSRV](https://img.shields.io/badge/Rust-1.88%2B-orange)](https://github.com/ruleflow-br/ruleflow-engine-oss/blob/main/Cargo.toml)
+[![CI](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/ci.yml) [![Security](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/security.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/ruleflow-br/ruleflow-engine-oss/blob/main/LICENSE) [![Engine v0.12.2](https://img.shields.io/badge/engine-v0.12.2-blue)](https://github.com/ruleflow-br/ruleflow-engine-oss/commit/2bac338c8d8780033573b071882e7441cfde9ebf) [![Rust MSRV](https://img.shields.io/badge/Rust-1.88%2B-orange)](https://github.com/ruleflow-br/ruleflow-engine-oss/blob/main/Cargo.toml)
 
-**[Launch the interactive RuleFlow Playground](https://ruleflow-br.github.io/ruleflow-wasm-oss/)** — edit decision tables and expressions, build [visual workflows](https://ruleflow-br.github.io/ruleflow-wasm-oss/workflow.html), execute the actual Rust engine in WebAssembly, and inspect decision and workflow traces. No account, backend or AWS infrastructure required.
+**[Try Workflow Studio](https://ruleflow-br.github.io/ruleflow-wasm-oss/workflow.html) · [Try the Decision Playground](https://ruleflow-br.github.io/ruleflow-wasm-oss/) · [Engineering portfolio walkthrough](https://github.com/ruleflow-br/.github/blob/main/PORTFOLIO.md)**
+
+The public browser demo executes this Rust engine in WebAssembly. Edit decision rules, drag and connect workflow nodes, step through an actual execution with scoped breakpoints, inspect its timeline and before/after variable snapshots, and export ASL. No account, backend or AWS deployment is needed.
 
 RuleFlow Engine separates business rules from application code. It evaluates
 versioned JSON decision models, explains results with node-level traces,
@@ -13,14 +15,15 @@ Functions definitions. The core evaluation library has no I/O, clock or
 randomness, and can build for native and WebAssembly targets from the same
 source. HTTP and AWS Lambda adapters live in separate crates.
 
-RuleFlow Engine 0.12.0 is a standalone open-source technical portfolio project,
+RuleFlow Engine is a standalone open-source technical portfolio project,
 licensed under Apache-2.0. The original hosted commercial service was discontinued.
 The engine requires no hosted account, cloud credentials, or billable cloud services.
-This is a clean source release of the engine; license and publication status of
-other components are independent. Development was human-led with AI-assisted
+The original v0.12.0 tagged release remains available; the browser debugger uses
+the validated v0.12.2 commit. License and publication status of other components
+are independent. Development was human-led with AI-assisted
 tooling, and the code is provided for independent review and reproducible testing.
 
-## Live workflow observation
+## Live workflow observation and debugger
 
 The backward-compatible 0.12.1 workspace adds `simulate_workflow_observed` and
 `simulate_workflow_json_observed`. The observer runs synchronously inside the
@@ -36,10 +39,23 @@ then resumes the same execution. Synchronous APIs use the same core without
 requiring an executor. The debug-specific error type preserves the legacy
 `WfSimError` variants.
 
+The [observer regression](crates/ruleflow-engine/tests/workflow_events.rs) checks
+trace parity and unambiguous parallel scope paths. The [debugger regression](crates/ruleflow-engine/tests/workflow_debug.rs)
+polls a genuinely suspended Rust future, verifies that it does not emit extra
+checkpoints while paused, resumes it, and compares the result to the legacy
+simulation API. A second test cancels execution at a checkpoint.
+
+In [Workflow Studio](https://ruleflow-br.github.io/ruleflow-wasm-oss/workflow.html), run the Order fulfillment example, pause before
+`route`, and inspect the previous `classify` occurrence. Its decision outputs
+include `route: EXPRESS`, `shipping_fee: 12` and `handling_days: 1`. Continue to
+completion and inspect the 10 step / 20 event trace. The same demo offers three
+additional editable synthetic projects and local task mocks.
+
 ## Highlights
 
 - **Deterministic evaluation:** a dedicated lexer, parser and evaluator, Decimal-backed numbers, civil dates and node-level reason codes.
 - **Model-driven workflows:** structural validation, embedded regression cases, semantic snapshot diffs, local interpretation and compilation to Amazon States Language (ASL).
+- **Runtime observability:** synchronous observer events, awaited debugger checkpoints, scope-local before/after state and deterministic trace parity between normal and debug execution.
 - **Cross-target reuse:** a small Rust façade shared by an Axum HTTP adapter, a Lambda decision adapter and a separate WebAssembly binding.
 - **Reproducibility:** locked dependencies, native and Rust 1.88 CI, WASM compilation, a dependency policy and secret scanning.
 
@@ -48,11 +64,12 @@ requiring an executor. The debug-specific error type preserves the legacy
 ## Quick start
 
 Install Rust 1.88 or newer using [rustup](https://rustup.rs/), plus Git. The HTTP demo also
-requires `curl` and `jq`. To reproduce the released code, check out the release tag.
+requires `curl` and `jq`. To reproduce the engine snapshot used by the interactive debugger, check out its exact validated commit.
 
 ```sh
-git clone --branch v0.12.0 https://github.com/ruleflow-br/ruleflow-engine-oss.git
+git clone https://github.com/ruleflow-br/ruleflow-engine-oss.git
 cd ruleflow-engine-oss
+git checkout --detach 2bac338c8d8780033573b071882e7441cfde9ebf
 cargo test --workspace --locked
 ```
 
@@ -158,11 +175,11 @@ cargo deny check
 
 ## Use as a Rust library
 
-Add the public release as a Git dependency in your own Cargo project (the engine is not published to crates.io):
+Pin the public engine snapshot in your Cargo project. The workspace is not published to crates.io:
 
 ```toml
 [dependencies]
-ruleflow-engine = { git = "https://github.com/ruleflow-br/ruleflow-engine-oss.git", tag = "v0.12.0" }
+ruleflow-engine = { git = "https://github.com/ruleflow-br/ruleflow-engine-oss.git", rev = "2bac338c8d8780033573b071882e7441cfde9ebf", version = "0.12.2" }
 ```
 
 The façade exposes typed and JSON-oriented entry points:
@@ -171,14 +188,20 @@ The façade exposes typed and JSON-oriented entry points:
 use ruleflow_engine::{
     validate_project, simulate, run_decision_tests, compile_to_asl,
     simulate_workflow, simulate_workflow_with_mocks, diff_projects,
+    simulate_workflow_observed, simulate_workflow_debug, WorkflowDebugEvent,
 };
 ```
 
 For JSON-oriented consumers, see `validate_project_json`, `simulate_decision_json`,
 `simulate_decision_batch_json`, `run_decision_tests_json`,
-`simulate_workflow_json`, `compile_workflow_json` and `diff_projects_json`
-in the [façade source](crates/ruleflow-engine/src/lib.rs). Workflow simulation is
-a Rust library API, not an additional HTTP or WASM endpoint.
+`simulate_workflow_json`, `simulate_workflow_json_observed`,
+`simulate_workflow_json_debug`, `compile_workflow_json` and `diff_projects_json`
+in the [façade source](crates/ruleflow-engine/src/lib.rs). The synchronous observer
+receives real interpreter events; the asynchronous debug callback can await a
+checkpoint before execution continues, receiving a scope-local state snapshot.
+The [WASM binding](https://github.com/ruleflow-br/ruleflow-wasm-oss/blob/main/src/lib.rs) exposes observed execution and
+Promise-backed debugging to JavaScript; the standalone HTTP adapter exposes its
+own endpoint contract below, not additional debugger endpoints.
 
 Generate local API documentation with `cargo doc --workspace --no-deps --locked`.
 
@@ -201,9 +224,13 @@ authentication or authorization on its own.
 
 ## Release validation and limitations
 
-The first public release passed the [native and minimum-Rust CI](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/runs/51952122542) and [security checks](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/runs/51952122480). CI verifies the local HTTP example as well as the workspace and WASM core. These results are for the released commit; badges above track current `main`.
+The v0.12.2 engine snapshot passed [stable and minimum Rust 1.88 CI](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/runs/51965267714) and [security checks](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/runs/51965267706). The [WASM build and parity suite](https://github.com/ruleflow-br/ruleflow-wasm-oss/actions/runs/51966055936) and [Chromium regression/Pages deployment](https://github.com/ruleflow-br/ruleflow-wasm-oss/actions/runs/51966055974) verify the same pinned engine, including live observation, real step suspension/resume, root and nested breakpoints, before/after snapshots, trace parity, and synthetic workflow examples. The first tagged v0.12.0 release has separate [release evidence](https://github.com/ruleflow-br/ruleflow-engine-oss/releases/tag/v0.12.0). Badges track current `main`.
 
-Package version `0.12.0`, model version `0.1.0`. Known limitations: fractional decimal **literals** on
+Workspace package version `0.12.2`, model version `0.1.0`. The original tag remains immutable. The engine still declares a Rust 1.88 minimum and `publish = false`.
+
+Local workflow simulation executes deterministic mocks rather than real service or human tasks; waits are instantaneous, parallel branches are interpreted deterministically, and retry/deadline policies are compiler features (not elapsed retries/deadlines in the interpreter). Gateway comparisons use top-level fields. ASL is a compilation target, not an AWS deployment.
+
+Known limitations: fractional decimal **literals** on
 the JSON wire are float-bounded (internal arithmetic stays exact); `simulate`
 re-parses expressions per call (caching is a later optimisation). `ruleflow-diff`
 matches entities by stable `id`; a reordered (but otherwise unchanged) project is
@@ -212,7 +239,7 @@ not reported as a change, and decision-table rule moves driven by positional
 
 ## Related projects
 
-- [RuleFlow WASM](https://github.com/ruleflow-br/ruleflow-wasm-oss) — browser bindings, [visual Workflow Studio](https://ruleflow-br.github.io/ruleflow-wasm-oss/workflow.html) and executable Node-based parity tests.
+- [RuleFlow WASM](https://github.com/ruleflow-br/ruleflow-wasm-oss) — browser bindings, [visual Workflow Studio](https://ruleflow-br.github.io/ruleflow-wasm-oss/workflow.html), step-by-step debugger, timeline and variable inspector, plus Node/Chromium tests.
 - [RuleFlow Examples](https://github.com/ruleflow-br/ruleflow-examples-oss) — local, synthetic decision and workflow models.
 - [RuleFlow Integrations](https://github.com/ruleflow-br/integrations) — local HTTP example and historical API contracts.
 
