@@ -14,21 +14,21 @@ members = [
 ]
 
 [workspace.package]
-version = "0.12.1"
+version = "0.12.2"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
 rust-version = "1.88"
 
 [workspace.dependencies]
-ruleflow-value = { path = "crates/ruleflow-value", version = "0.12.1" }
-ruleflow-model = { path = "crates/ruleflow-model", version = "0.12.1" }
-ruleflow-expr = { path = "crates/ruleflow-expr", version = "0.12.1" }
-ruleflow-decision = { path = "crates/ruleflow-decision", version = "0.12.1" }
-ruleflow-workflow = { path = "crates/ruleflow-workflow", version = "0.12.1" }
-ruleflow-validate = { path = "crates/ruleflow-validate", version = "0.12.1" }
-ruleflow-diff = { path = "crates/ruleflow-diff", version = "0.12.1" }
-ruleflow-engine = { path = "crates/ruleflow-engine", version = "0.12.1" }
+ruleflow-value = { path = "crates/ruleflow-value", version = "0.12.2" }
+ruleflow-model = { path = "crates/ruleflow-model", version = "0.12.2" }
+ruleflow-expr = { path = "crates/ruleflow-expr", version = "0.12.2" }
+ruleflow-decision = { path = "crates/ruleflow-decision", version = "0.12.2" }
+ruleflow-workflow = { path = "crates/ruleflow-workflow", version = "0.12.2" }
+ruleflow-validate = { path = "crates/ruleflow-validate", version = "0.12.2" }
+ruleflow-diff = { path = "crates/ruleflow-diff", version = "0.12.2" }
+ruleflow-engine = { path = "crates/ruleflow-engine", version = "0.12.2" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"

@@ -17,8 +17,8 @@ pub use ruleflow_model::{self as model, Decision, RuleFlowProject, Workflow, MOD
 pub use ruleflow_validate::{validate_project, ValidationError, ValidationReport};
 pub use ruleflow_value::{RuleFlowDate, Value, ValueError};
 pub use ruleflow_workflow::{
-    compile_to_asl, simulate_workflow, simulate_workflow_observed, simulate_workflow_with_mocks,
-    CompileError, TaskMock, WfSimError, WfStepTrace, WorkflowEvent, WorkflowScope, WorkflowTrace,
+    compile_to_asl, simulate_workflow, simulate_workflow_debug, simulate_workflow_observed, simulate_workflow_with_mocks,
+    CompileError, TaskMock, WfSimError, WfStepTrace, WorkflowDebugError, WorkflowDebugEvent, WorkflowEvent, WorkflowScope, WorkflowTrace,
 };
 
 /// Result of running a decision's embedded test cases.
@@ -215,6 +215,52 @@ fn simulate_workflow_json_inner(
     mocks_json: &str,
     observer: Option<&mut dyn FnMut(&WorkflowEvent)>,
 ) -> Result<String, String> {
+    let (workflow, decisions, input, mocks) =
+        parse_workflow_inputs(workflow_json, decisions_json, input_json, mocks_json)?;
+    let trace = match observer {
+        Some(observer) => {
+            simulate_workflow_observed(&workflow, &decisions, &input, &mocks, observer)
+        }
+        None => simulate_workflow_with_mocks(&workflow, &decisions, &input, &mocks),
+    }
+    .map_err(|e| e.to_string())?;
+    serde_json::to_string(&trace).map_err(|e| e.to_string())
+}
+
+/// Asynchronous debugger façade. Each checkpoint can suspend execution and
+/// includes a snapshot of the current (possibly nested) workflow state.
+pub async fn simulate_workflow_json_debug<F, Fut>(
+    workflow_json: &str,
+    decisions_json: &str,
+    input_json: &str,
+    mocks_json: &str,
+    observer: F,
+) -> Result<String, String>
+where
+    F: FnMut(WorkflowDebugEvent) -> Fut,
+    Fut: std::future::Future<Output = Result<(), WorkflowDebugError>>,
+{
+    let (workflow, decisions, input, mocks) =
+        parse_workflow_inputs(workflow_json, decisions_json, input_json, mocks_json)?;
+    let trace = simulate_workflow_debug(&workflow, &decisions, &input, &mocks, observer)
+        .await
+        .map_err(|e| e.to_string())?;
+    serde_json::to_string(&trace).map_err(|e| e.to_string())
+}
+
+type WorkflowInputs = (
+    Workflow,
+    BTreeMap<String, Decision>,
+    BTreeMap<String, Value>,
+    BTreeMap<String, TaskMock>,
+);
+
+fn parse_workflow_inputs(
+    workflow_json: &str,
+    decisions_json: &str,
+    input_json: &str,
+    mocks_json: &str,
+) -> Result<WorkflowInputs, String> {
     let workflow: Workflow =
         serde_json::from_str(workflow_json).map_err(|e| format!("invalid workflow JSON: {e}"))?;
     let decisions_vec: Vec<Decision> =
@@ -231,12 +277,5 @@ fn simulate_workflow_json_inner(
         } else {
             serde_json::from_str(mocks_json).map_err(|e| format!("invalid mocks JSON: {e}"))?
         };
-    let trace = match observer {
-        Some(observer) => {
-            simulate_workflow_observed(&workflow, &decisions, &input, &mocks, observer)
-        }
-        None => simulate_workflow_with_mocks(&workflow, &decisions, &input, &mocks),
-    }
-    .map_err(|e| e.to_string())?;
-    serde_json::to_string(&trace).map_err(|e| e.to_string())
+    Ok((workflow, decisions, input, mocks))
 }

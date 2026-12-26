@@ -29,6 +29,13 @@ unambiguous parallel scope paths and trace records emitted before an uncaught
 error. The existing simulation APIs and final trace JSON remain compatible.
 No asynchronous runtime, clock or network dependency is introduced.
 
+The additive 0.12.2 debugger (`simulate_workflow_debug` /
+`simulate_workflow_json_debug`) awaits caller-provided checkpoints and exposes
+scope-local state snapshots. The interpreter suspends at a real checkpoint,
+then resumes the same execution. Synchronous APIs use the same core without
+requiring an executor. The debug-specific error type preserves the legacy
+`WfSimError` variants.
+
 ## Highlights
 
 - **Deterministic evaluation:** a dedicated lexer, parser and evaluator, Decimal-backed numbers, civil dates and node-level reason codes.

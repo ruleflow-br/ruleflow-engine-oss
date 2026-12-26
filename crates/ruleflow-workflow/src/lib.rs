@@ -7,8 +7,8 @@
 
 pub mod interpret;
 pub use interpret::{
-    simulate_workflow, simulate_workflow_observed, simulate_workflow_with_mocks, TaskMock,
-    WfSimError, WfStepTrace, WorkflowEvent, WorkflowScope, WorkflowTrace,
+    simulate_workflow, simulate_workflow_debug, simulate_workflow_observed, simulate_workflow_with_mocks, TaskMock,
+    WfSimError, WfStepTrace, WorkflowDebugError, WorkflowDebugEvent, WorkflowEvent, WorkflowScope, WorkflowTrace,
 };
 
 use std::collections::BTreeSet;

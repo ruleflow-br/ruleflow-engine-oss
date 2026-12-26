@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2 — resumable workflow debugger
+
+- Add awaitable interpreter checkpoints with exact scoped state snapshots before steps and after trace operations.
+- Pause and resume the same execution, with no replay, new engine dependency, or async runtime requirement for synchronous callers.
+- Keep the existing model, trace, observer and Rust 1.88 contract unchanged.
+
 ## 0.12.1 — live workflow observation
 
 - Add synchronous, deterministic step-start and step-trace events with exact parallel scope paths.
