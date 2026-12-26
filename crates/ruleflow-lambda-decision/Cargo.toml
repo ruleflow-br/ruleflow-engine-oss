@@ -1,0 +1,25 @@
+[package]
+name = "ruleflow-lambda-decision"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+# The runtime entry point for workflow `decision_task`s (RFC 0005 / ADR 0009):
+# an AWS Lambda that links the engine and evaluates a decision in-process, with
+# no network hop and the same code path as the studio's simulate.
+[[bin]]
+name = "ruleflow-lambda-decision"
+path = "src/main.rs"
+
+[dependencies]
+ruleflow-engine.workspace = true
+ruleflow-value.workspace = true
+serde = { workspace = true }
+serde_json = { workspace = true }
+lambda_runtime = "0.13"
+tokio = { version = "1.53.3", features = ["macros", "rt-multi-thread"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }

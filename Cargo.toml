@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ruleflow-value",
+    "crates/ruleflow-model",
+    "crates/ruleflow-expr",
+    "crates/ruleflow-decision",
+    "crates/ruleflow-workflow",
+    "crates/ruleflow-validate",
+    "crates/ruleflow-diff",
+    "crates/ruleflow-engine",
+    "crates/ruleflow-server",
+    "crates/ruleflow-lambda-decision",
+]
+
+[workspace.package]
+version = "0.12.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.88"
+
+[workspace.dependencies]
+ruleflow-value = { path = "crates/ruleflow-value", version = "0.12.0" }
+ruleflow-model = { path = "crates/ruleflow-model", version = "0.12.0" }
+ruleflow-expr = { path = "crates/ruleflow-expr", version = "0.12.0" }
+ruleflow-decision = { path = "crates/ruleflow-decision", version = "0.12.0" }
+ruleflow-workflow = { path = "crates/ruleflow-workflow", version = "0.12.0" }
+ruleflow-validate = { path = "crates/ruleflow-validate", version = "0.12.0" }
+ruleflow-diff = { path = "crates/ruleflow-diff", version = "0.12.0" }
+ruleflow-engine = { path = "crates/ruleflow-engine", version = "0.12.0" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+rust_decimal = { version = "1", features = ["macros"] }
+time = { version = "0.3.47", default-features = false, features = ["large-dates"] }
+thiserror = "1"
+
+[profile.release]
+opt-level = 3
+lto = true

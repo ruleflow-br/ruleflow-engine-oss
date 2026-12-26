@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  check:
+    name: fmt · clippy · test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: WASM build check
+        # The engine crates must stay wasm-safe so the same logic runs in the browser.
+        run: cargo build --locked -p ruleflow-engine --target wasm32-unknown-unknown
+      - name: Verify README local HTTP demo
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p ruleflow-server
+          RULEFLOW_ENGINE_ADDR=127.0.0.1:8090 target/debug/ruleflow-server > /tmp/ruleflow-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1:8090/healthz
+          jq -c '{decision: .decisions[0], inputs: {credit_score: 780, income: 80000, age: 40}}' fixtures/loan_eligibility.json |
+            curl --fail-with-body -sS http://127.0.0.1:8090/v1/simulate \
+              -H 'Content-Type: application/json' --data-binary @- |
+            jq -e '.outputs.risk_tier == "LOW" and .outputs.approved == true and .outputs.credit_limit == 24000 and any(.trace[]; .reason == "RULE_MATCH:r1")'
+
+  msrv:
+    name: minimum Rust (1.88.0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install minimum supported toolchain
+        run: rustup toolchain install 1.88.0 --profile minimal
+      - name: Test all workspace crates on Rust 1.88
+        run: cargo +1.88.0 test --workspace --locked
+      - name: Verify WASM core on Rust 1.88
+        run: |
+          rustup target add --toolchain 1.88.0 wasm32-unknown-unknown
+          cargo +1.88.0 build --locked -p ruleflow-engine --target wasm32-unknown-unknown

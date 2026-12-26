@@ -1,0 +1,22 @@
+name: bench
+
+# Runs the decision micro-benchmark on a GitHub-hosted runner (server-class
+# Linux). Manual (workflow_dispatch) or on push to the `bench-run` branch. The
+# job log prints the runner CPU + the p50/p99/throughput used on the landing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [bench-run]
+
+jobs:
+  decision-bench:
+    name: decision_bench (server)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Runner CPU
+        run: |
+          echo "=== runner CPU ==="
+          lscpu | grep -iE "Model name|Architecture|^CPU\(s\)|Vendor ID" || true
+      - name: Run decision_bench (release)
+        run: cargo run -p ruleflow-engine --example decision_bench --release

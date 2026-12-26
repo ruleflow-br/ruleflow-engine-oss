@@ -1,0 +1,155 @@
+{
+  "model_version": "0.1.0",
+  "decisions": [
+    {
+      "id": "drift-classification",
+      "name": "Drift classification",
+      "inputs": [
+        { "name": "kind", "type": { "kind": "string" }, "required": true },
+        { "name": "in_model", "type": { "kind": "boolean" }, "required": true },
+        { "name": "in_cloud", "type": { "kind": "boolean" }, "required": true },
+        { "name": "model_technology", "type": { "kind": "string" } },
+        { "name": "observed_technology", "type": { "kind": "string" } },
+        { "name": "has_active_deploy", "type": { "kind": "boolean" } },
+        { "name": "object_status", "type": { "kind": "string" } }
+      ],
+      "outputs": [
+        { "name": "rule", "type": { "kind": "string" } },
+        { "name": "severity", "type": { "kind": "string" } },
+        { "name": "alert", "type": { "kind": "boolean" } }
+      ],
+      "nodes": [
+        {
+          "type": "expression",
+          "id": "repo",
+          "output": "is_repo",
+          "expr": "kind = \"github.repo\""
+        },
+        {
+          "type": "expression",
+          "id": "live",
+          "output": "is_live",
+          "expr": "object_status = \"live\""
+        },
+        {
+          "type": "expression",
+          "id": "deploying",
+          "output": "deploys",
+          "expr": "has_active_deploy = true"
+        },
+        {
+          "type": "expression",
+          "id": "mismatch",
+          "output": "tech_mismatch",
+          "expr": "if(model_technology = null or observed_technology = null, false, lower(model_technology) != lower(observed_technology))"
+        },
+        {
+          "type": "decision_table",
+          "id": "classify",
+          "hit_policy": "first",
+          "inputs": [
+            { "expr": "in_model" },
+            { "expr": "in_cloud" },
+            { "expr": "is_repo" },
+            { "expr": "is_live" },
+            { "expr": "tech_mismatch" },
+            { "expr": "deploys" }
+          ],
+          "outputs": [{ "name": "rule" }, { "name": "severity" }],
+          "rules": [
+            { "id": "not_modeled", "when": ["false", "true", "false", "-", "-", "-"], "then": [{ "value": "not_modeled" }, { "value": "medium" }] },
+            { "id": "phantom", "when": ["true", "false", "-", "true", "-", "-"], "then": [{ "value": "phantom" }, { "value": "high" }] },
+            { "id": "technology_mismatch", "when": ["true", "true", "-", "-", "true", "-"], "then": [{ "value": "technology_mismatch" }, { "value": "medium" }] },
+            { "id": "orphan_repo", "when": ["false", "true", "true", "-", "-", "true"], "then": [{ "value": "orphan_repo" }, { "value": "low" }] },
+            { "id": "ok", "when": ["-", "-", "-", "-", "-", "-"], "then": [{ "value": "ok" }, { "value": "none" }] }
+          ]
+        },
+        {
+          "type": "output",
+          "id": "out",
+          "bindings": [
+            { "output": "rule", "value": { "expr": "rule" } },
+            { "output": "severity", "value": { "expr": "severity" } },
+            { "output": "alert", "value": { "expr": "severity != \"none\"" } }
+          ]
+        }
+      ],
+      "tests": [
+        {
+          "name": "cloud resource missing from the model is not_modeled",
+          "given": { "kind": "gcp.run.service", "in_model": false, "in_cloud": true, "model_technology": null, "observed_technology": "Cloud Run", "has_active_deploy": null, "object_status": null },
+          "expect": { "rule": "not_modeled", "severity": "medium", "alert": true }
+        },
+        {
+          "name": "live object absent from the cloud is a phantom",
+          "given": { "kind": "gcp.sql.instance", "in_model": true, "in_cloud": false, "model_technology": "Cloud SQL PostgreSQL", "observed_technology": null, "has_active_deploy": null, "object_status": "live" },
+          "expect": { "rule": "phantom", "severity": "high", "alert": true }
+        },
+        {
+          "name": "planned object absent from the cloud is fine",
+          "given": { "kind": "gcp.sql.instance", "in_model": true, "in_cloud": false, "model_technology": "Cloud SQL PostgreSQL", "observed_technology": null, "has_active_deploy": null, "object_status": "future" },
+          "expect": { "rule": "ok", "severity": "none", "alert": false }
+        },
+        {
+          "name": "different technology on both sides is a mismatch",
+          "given": { "kind": "gcp.sql.instance", "in_model": true, "in_cloud": true, "model_technology": "Cloud SQL PostgreSQL", "observed_technology": "Cloud SQL MySQL", "has_active_deploy": null, "object_status": "live" },
+          "expect": { "rule": "technology_mismatch", "severity": "medium", "alert": true }
+        },
+        {
+          "name": "technology comparison ignores case",
+          "given": { "kind": "gcp.sql.instance", "in_model": true, "in_cloud": true, "model_technology": "cloud sql postgresql", "observed_technology": "Cloud SQL PostgreSQL", "has_active_deploy": null, "object_status": "live" },
+          "expect": { "rule": "ok", "severity": "none", "alert": false }
+        },
+        {
+          "name": "a missing technology on one side is not a mismatch",
+          "given": { "kind": "gcp.pubsub.topic", "in_model": true, "in_cloud": true, "model_technology": null, "observed_technology": "Pub/Sub", "has_active_deploy": null, "object_status": "live" },
+          "expect": { "rule": "ok", "severity": "none", "alert": false }
+        },
+        {
+          "name": "unmodelled repository that deploys is an orphan",
+          "given": { "kind": "github.repo", "in_model": false, "in_cloud": true, "model_technology": null, "observed_technology": "Go", "has_active_deploy": true, "object_status": null },
+          "expect": { "rule": "orphan_repo", "severity": "low", "alert": true }
+        },
+        {
+          "name": "unmodelled repository without deploys is ignored",
+          "given": { "kind": "github.repo", "in_model": false, "in_cloud": true, "model_technology": null, "observed_technology": "Go", "has_active_deploy": false, "object_status": null },
+          "expect": { "rule": "ok", "severity": "none", "alert": false }
+        },
+        {
+          "name": "modelled and present with the same technology is ok",
+          "given": { "kind": "gcp.run.service", "in_model": true, "in_cloud": true, "model_technology": "Cloud Run", "observed_technology": "Cloud Run", "has_active_deploy": null, "object_status": "live" },
+          "expect": { "rule": "ok", "severity": "none", "alert": false }
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "drift-check",
+      "name": "Architecture drift check",
+      "start": "intent_fetch",
+      "steps": [
+        { "type": "service_task", "id": "intent_fetch", "action": "drift.intent", "next": "observe",
+          "retry": [{ "errors": ["ModelRegistry.Unavailable", "ModelRegistry.Timeout"], "interval_seconds": 30, "max_attempts": 2, "backoff_rate": 2 }] },
+        {
+          "type": "parallel",
+          "id": "observe",
+          "next": "evaluate",
+          "branches": [
+            { "start": "observe_gcp", "steps": [
+              { "type": "service_task", "id": "observe_gcp", "action": "drift.observe.gcp",
+                "retry": [{ "errors": ["GCP.Unavailable", "GCP.Timeout"], "interval_seconds": 30, "max_attempts": 2, "backoff_rate": 2 }] }
+            ] },
+            { "start": "observe_github", "steps": [
+              { "type": "service_task", "id": "observe_github", "action": "drift.observe.github",
+                "retry": [{ "errors": ["GitHub.Unavailable", "GitHub.RateLimited"], "interval_seconds": 60, "max_attempts": 2, "backoff_rate": 2 }] }
+            ] }
+          ]
+        },
+        { "type": "service_task", "id": "evaluate", "action": "drift.evaluate", "decision": "drift-classification", "next": "alert" },
+        { "type": "service_task", "id": "alert", "action": "drift.alert", "next": "done" },
+        { "type": "end", "id": "done" }
+      ]
+    }
+  ]
+}

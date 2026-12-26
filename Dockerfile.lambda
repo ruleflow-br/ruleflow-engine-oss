@@ -1,0 +1,17 @@
+# Decision-task runtime image (ruleflow-lambda-decision), pushed to the
+# ruleflow/decision ECR repo and run as a container-image AWS Lambda. Step
+# Functions invokes it for every workflow `decision_task` (RFC 0005 / ADR 0009):
+# it links the engine and evaluates the inlined decision in-process.
+#
+# Built on the AWS custom-runtime base (`provided.al2023`): the lambda_runtime
+# crate produces the `bootstrap` executable the runtime starts. Build + push is
+# manual (cross-repo, like the engine image):
+#   docker build -f Dockerfile.lambda -t ruleflow/decision:v0.6.0 .
+FROM rust:1 AS build
+WORKDIR /src
+COPY . .
+RUN cargo build --release -p ruleflow-lambda-decision
+
+FROM public.ecr.aws/lambda/provided:al2023
+COPY --from=build /src/target/release/ruleflow-lambda-decision ${LAMBDA_RUNTIME_DIR}/bootstrap
+CMD ["bootstrap"]

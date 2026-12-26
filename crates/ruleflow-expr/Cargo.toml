@@ -1,0 +1,12 @@
+[package]
+name = "ruleflow-expr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ruleflow-value = { workspace = true }
+rust_decimal = { workspace = true }
+thiserror = { workspace = true }

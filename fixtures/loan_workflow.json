@@ -1,0 +1,65 @@
+{
+  "model_version": "0.1.0",
+  "decisions": [
+    {
+      "id": "loan_eligibility",
+      "name": "Loan eligibility",
+      "inputs": [
+        { "name": "credit_score", "type": { "kind": "integer" } },
+        { "name": "income", "type": { "kind": "number" } },
+        { "name": "age", "type": { "kind": "integer" } }
+      ],
+      "outputs": [
+        { "name": "risk_tier", "type": { "kind": "string" } },
+        { "name": "approved", "type": { "kind": "boolean" } }
+      ],
+      "nodes": [
+        {
+          "type": "decision_table",
+          "id": "risk",
+          "hit_policy": "first",
+          "inputs": [{ "expr": "credit_score" }],
+          "outputs": [{ "name": "risk_tier" }],
+          "rules": [
+            { "id": "r1", "when": [">= 700"], "then": [{ "value": "LOW" }] },
+            { "id": "r2", "when": ["-"], "then": [{ "value": "HIGH" }] }
+          ]
+        },
+        {
+          "type": "switch",
+          "id": "decide",
+          "output": "approved",
+          "cases": [{ "when": "risk_tier = \"LOW\"", "then": { "value": true } }],
+          "default": { "value": false }
+        },
+        {
+          "type": "output",
+          "id": "out",
+          "bindings": [
+            { "output": "risk_tier", "value": { "expr": "risk_tier" } },
+            { "output": "approved", "value": { "expr": "approved" } }
+          ]
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "loan_onboarding",
+      "name": "Loan onboarding",
+      "start": "score",
+      "steps": [
+        { "type": "decision_task", "id": "score", "decision": "loan_eligibility", "next": "gate" },
+        {
+          "type": "gateway",
+          "id": "gate",
+          "branches": [{ "variable": "approved", "op": "eq", "value": true, "next": "notify" }],
+          "default": "manual_review"
+        },
+        { "type": "service_task", "id": "notify", "action": "send-approval-email", "next": "done" },
+        { "type": "human_task", "id": "manual_review", "assignee": "credit-team", "next": "done" },
+        { "type": "end", "id": "done" }
+      ]
+    }
+  ]
+}

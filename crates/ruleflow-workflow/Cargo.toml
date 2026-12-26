@@ -1,0 +1,18 @@
+[package]
+name = "ruleflow-workflow"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ruleflow-value = { workspace = true }
+ruleflow-model = { workspace = true }
+ruleflow-decision = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -1,2 +1,176 @@
-# ruleflow-engine-oss
-Deterministic rule and decision engine in Rust — RuleFlow technical portfolio, Apache-2.0
+# ruleflow-engine
+
+**Deterministic decision, expression and workflow engine written in Rust.**
+
+RuleFlow Engine separates business rules from application code. It evaluates
+versioned JSON decision models, explains results with node-level traces,
+validates models, simulates workflow logic, and compiles workflows to AWS Step
+Functions definitions. The core evaluation library has no I/O, clock or
+randomness, and can build for native and WebAssembly targets from the same
+source. HTTP and AWS Lambda adapters live in separate crates.
+
+RuleFlow Engine 0.12.0 is a standalone open-source technical portfolio project,
+licensed under Apache-2.0. The original hosted commercial service was discontinued.
+The engine requires no hosted account, cloud credentials, or billable cloud services.
+This is a clean source release of the engine; license and publication status of
+other components are independent. Development was human-led with AI-assisted
+tooling, and the code is provided for independent review and reproducible testing.
+
+## Quick start
+
+Install stable Rust using [rustup](https://rustup.rs/). The HTTP demo also
+requires `curl` and `jq`.
+
+```sh
+git clone https://github.com/ruleflow-br/ruleflow-engine-oss.git
+cd ruleflow-engine-oss
+cargo test --workspace --locked
+```
+
+Start the local engine HTTP adapter:
+
+```sh
+RULEFLOW_ENGINE_ADDR=127.0.0.1:8090 cargo run --locked -p ruleflow-server
+```
+
+In a second terminal, from the repository root, simulate the bundled synthetic
+loan-eligibility decision:
+
+```sh
+jq -c '{decision: .decisions[0], inputs: {credit_score: 780, income: 80000, age: 40}}' \
+  fixtures/loan_eligibility.json |
+  curl --fail-with-body -sS http://127.0.0.1:8090/v1/simulate \
+    -H 'Content-Type: application/json' --data-binary @- |
+  jq .
+```
+
+The fixture expects outputs equivalent to:
+
+```json
+{"risk_tier":"LOW","approved":true,"credit_limit":24000}
+```
+
+The response also includes the decision trace (e.g. `RULE_MATCH:r1`). This model
+is a synthetic example for demonstrating the engine, not a production lending
+policy. No external API or AWS account is required.
+
+> The HTTP adapter is an internal/local service, not an authenticated public API.
+> Bind to loopback for local experiments and use an independently secured
+> gateway, resource limits and access controls for any network deployment.
+> See [SECURITY.md](SECURITY.md).
+
+## Workspace layout
+
+```
+crates/
+├── ruleflow-value     # dynamic Value type (Decimal-backed numbers, never f64)
+├── ruleflow-model     # serde types — the canonical RuleFlow Model v0 JSON
+├── ruleflow-expr      # expression language: lexer, parser, evaluator, cell conditions
+├── ruleflow-decision  # decision evaluation + node-level trace with reason codes
+├── ruleflow-workflow  # workflow interpreter + AWS Step Functions (ASL) compiler
+├── ruleflow-validate  # structural + expression validation (coded errors + JSON pointers)
+├── ruleflow-diff      # semantic diff between two project/release snapshots (Governance)
+├── ruleflow-engine    # stable public façade (the only crate WASM/backend consume)
+├── ruleflow-server    # HTTP service over the façade (axum) — what the Go control plane calls
+└── ruleflow-lambda-decision  # runtime decision_task entry point: an AWS Lambda that links the engine (RFC 0005)
+fixtures/
+└── loan_eligibility.json   # cross-target parity corpus
+```
+
+The library dependencies are acyclic: the value crate is the shared base;
+model and expression crates depend on value; decision depends on value, model
+and expression; workflow depends on value, model and decision; validation
+composes model, expression and workflow; diff depends on model. The engine
+façade re-exports the library APIs used by the server and Lambda adapters.
+
+## What v0 covers
+
+- **Decision model**: `input`, `decision_table`, `expression`, `switch`, `output` nodes.
+- **Hit policies**: `first` and `unique` (multiple matches under `unique` is an error).
+- **Cell conditions**: `-` (wildcard), comparisons (`>= 18`), ranges (`[18..65]`,
+  `(0..100]`), membership (`in [...]`), equality.
+- **Expression language**: arithmetic, comparison, boolean (short-circuit `and`/`or`),
+  paths (`a.b`, `arr[0]`), and a fixed safe-function library
+  (`min, max, abs, round, floor, ceil, len, contains, startsWith, lower, upper,
+  coalesce, if, dateDiffDays, isBefore, isAfter`). No user functions, loops,
+  recursion or IO.
+- **Tracing**: every node records a reason code (`RULE_MATCH:r1`, `NO_MATCH`,
+  `SWITCH:default`, `EVAL_OK`, ...) for explainability/audit.
+- **Validation**: coded errors with JSON pointers into the project document.
+- **Workflow model + compiler**: `service_task`, `human_task`, `decision_task`,
+  `wait`, `gateway`, `parallel`, `end` steps, compiled to an AWS Step Functions
+  (ASL) definition. Tasks support **retry/catch** (→ ASL `Retry`/`Catch`);
+  `parallel` compiles recursively to an ASL `Parallel` of sub-machines. Gateways
+  use structured `variable <op> value` branches (→ ASL Choice); ARNs are emitted
+  as `${...}` placeholders for the infra layer. Each task emits a **`ResultPath`**
+  so results accumulate in state instead of replacing it — decisions land under
+  `$.decisions.<step>`, service/human tasks under `$.tasks.<step>` (RFC 0005
+  result-merge), which is what makes decision→decision chains work. Deferred:
+  `map`, events/timers beyond `wait`, workflow-level error handlers, and
+  free-expression gateways (RFC 0003).
+- **Runtime decision entry point** (`ruleflow-lambda-decision`): the in-process
+  Lambda Step Functions invokes for each `decision_task`. Pure
+  `(decision_model, input) → outputs`; the decision model is inlined from the
+  immutable release at deploy time (RFC 0005 / ADR 0009).
+
+## Develop
+
+```sh
+cargo test --workspace --locked      # unit + fixture integration tests
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo fmt --all -- --check
+rustup target add wasm32-unknown-unknown
+cargo build --locked -p ruleflow-engine --target wasm32-unknown-unknown
+
+# Reproducible decision microbenchmark (timing depends on hardware/toolchain)
+cargo run --locked -p ruleflow-engine --example decision_bench --release
+# Dependency policy checks (install cargo-deny separately)
+cargo deny check
+```
+
+## Public API (façade)
+
+```rust
+use ruleflow_engine::{validate_project, simulate, run_decision_tests, compile_to_asl};
+// JSON wrappers for the WASM bindings / HTTP server:
+use ruleflow_engine::{validate_project_json, simulate_decision_json, run_decision_tests_json, compile_workflow_json, diff_projects_json};
+```
+
+## HTTP service (`ruleflow-server`)
+
+The Axum HTTP adapter exposes the engine façade. Start it locally using
+`RULEFLOW_ENGINE_ADDR=127.0.0.1:8090 cargo run --locked -p ruleflow-server`,
+or build the image using the root `Dockerfile`. It does not provide tenant
+authentication or authorization on its own.
+
+| Endpoint | Body | Returns |
+|---|---|---|
+| `GET /healthz` | — | `ok` |
+| `POST /v1/validate` | project JSON | `ValidationReport` |
+| `POST /v1/simulate` | `{decision, inputs}` | `TraceResult` |
+| `POST /v1/simulate-batch` | `{decision, inputs: [...], trace?}` (max 5000 inputs) | `{results: [TraceResult \| {error}]}`, in input order |
+| `POST /v1/decision-tests` | decision JSON | `TestReport` |
+| `POST /v1/compile-workflow` | workflow JSON | ASL state machine |
+| `POST /v1/diff` | `{from, to}` project JSONs | `ProjectDiff` (add/remove/change) |
+
+## Status
+
+v0, model version `0.1.0`. Known limitations: fractional decimal **literals** on
+the JSON wire are float-bounded (internal arithmetic stays exact); `simulate`
+re-parses expressions per call (caching is a later optimisation). `ruleflow-diff`
+matches entities by stable `id`; a reordered (but otherwise unchanged) project is
+not reported as a change, and decision-table rule moves driven by positional
+`r{index}` ids may read as add/remove rather than a move.
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review guidelines and
+[SECURITY.md](SECURITY.md) for responsible disclosure.
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE).
+The source is available from this repository; the workspace currently retains
+`publish = false` (no crates.io publication). Model version and workspace
+package version are separate. The engine is pre-1.0 and APIs may evolve.
+
+The 0.12 workspace declares Rust 1.88 as its minimum. See the
+[date migration guide](docs/date-migration.md) for the versioned Rust API change.

@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+Cargo.lock.bak
+.DS_Store
+# Cargo.lock is committed: this is a workspace of binaries/services, not a published library.
+
+# Local secrets / env files
+.env
+.env.*
