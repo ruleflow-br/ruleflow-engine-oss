@@ -268,7 +268,10 @@ fn run_synchronous<T>(
     future: impl Future<Output = Result<T, WorkflowDebugError>>,
 ) -> Result<T, WfSimError> {
     let mut future = std::pin::pin!(future);
-    match future.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+    match future
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()))
+    {
         Poll::Ready(Ok(value)) => Ok(value),
         Poll::Ready(Err(WorkflowDebugError::Simulation(error))) => Err(error),
         Poll::Ready(Err(WorkflowDebugError::Cancelled(_))) => {
@@ -560,7 +563,8 @@ async fn run_steps<O: Observer>(
                             return Err(WfSimError::TaskFailed {
                                 step: s.id.clone(),
                                 error: err.clone(),
-                            }.into());
+                            }
+                            .into());
                         }
                     }
                 } else {
@@ -660,7 +664,8 @@ async fn run_steps<O: Observer>(
                             return Err(WfSimError::TaskFailed {
                                 step: h.id.clone(),
                                 error: err.clone(),
-                            }.into());
+                            }
+                            .into());
                         }
                     }
                 } else {
@@ -782,7 +787,8 @@ async fn run_steps<O: Observer>(
                     return Err(WfSimError::UnknownTarget {
                         from: g.id.clone(),
                         to: next_id,
-                    }.into());
+                    }
+                    .into());
                 }
 
                 execution
@@ -823,7 +829,8 @@ async fn run_steps<O: Observer>(
                         parallel_step: p.id.clone(),
                         branch_index,
                     });
-                    let result = run_branch(branch, decisions, state.clone(), execution, mocks).await;
+                    let result =
+                        run_branch(branch, decisions, state.clone(), execution, mocks).await;
                     execution.scope.pop();
                     branch_array.push(Value::Object(result?));
                 }

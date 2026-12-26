@@ -17,8 +17,9 @@ pub use ruleflow_model::{self as model, Decision, RuleFlowProject, Workflow, MOD
 pub use ruleflow_validate::{validate_project, ValidationError, ValidationReport};
 pub use ruleflow_value::{RuleFlowDate, Value, ValueError};
 pub use ruleflow_workflow::{
-    compile_to_asl, simulate_workflow, simulate_workflow_debug, simulate_workflow_observed, simulate_workflow_with_mocks,
-    CompileError, TaskMock, WfSimError, WfStepTrace, WorkflowDebugError, WorkflowDebugEvent, WorkflowEvent, WorkflowScope, WorkflowTrace,
+    compile_to_asl, simulate_workflow, simulate_workflow_debug, simulate_workflow_observed,
+    simulate_workflow_with_mocks, CompileError, TaskMock, WfSimError, WfStepTrace,
+    WorkflowDebugError, WorkflowDebugEvent, WorkflowEvent, WorkflowScope, WorkflowTrace,
 };
 
 /// Result of running a decision's embedded test cases.
