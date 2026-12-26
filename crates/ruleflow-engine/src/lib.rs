@@ -232,7 +232,9 @@ fn simulate_workflow_json_inner(
             serde_json::from_str(mocks_json).map_err(|e| format!("invalid mocks JSON: {e}"))?
         };
     let trace = match observer {
-        Some(observer) => simulate_workflow_observed(&workflow, &decisions, &input, &mocks, observer),
+        Some(observer) => {
+            simulate_workflow_observed(&workflow, &decisions, &input, &mocks, observer)
+        }
         None => simulate_workflow_with_mocks(&workflow, &decisions, &input, &mocks),
     }
     .map_err(|e| e.to_string())?;
