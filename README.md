@@ -4,6 +4,8 @@
 
 [![CI](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/ci.yml) [![Security](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/security.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/ruleflow-br/ruleflow-engine-oss/blob/main/LICENSE) [![Release v0.12.0](https://img.shields.io/badge/release-v0.12.0-blue)](https://github.com/ruleflow-br/ruleflow-engine-oss/releases/tag/v0.12.0) [![Rust MSRV](https://img.shields.io/badge/Rust-1.88%2B-orange)](https://github.com/ruleflow-br/ruleflow-engine-oss/blob/main/Cargo.toml)
 
+**[Launch the interactive RuleFlow Playground](https://ruleflow-br.github.io/ruleflow-wasm-oss/)** — edit decision tables and expressions, execute the actual Rust engine in WebAssembly, and inspect the evaluation trace. No account, backend or AWS infrastructure required.
+
 RuleFlow Engine separates business rules from application code. It evaluates
 versioned JSON decision models, explains results with node-level traces,
 validates models, simulates workflow logic, and compiles workflows to AWS Step
