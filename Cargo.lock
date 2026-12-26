@@ -803,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-decision"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "ruleflow-expr",
  "ruleflow-model",
@@ -815,7 +815,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-diff"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "ruleflow-model",
  "serde",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-engine"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "ruleflow-decision",
  "ruleflow-diff",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-expr"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "ruleflow-value",
  "rust_decimal",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-lambda-decision"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "lambda_runtime",
  "ruleflow-engine",
@@ -860,7 +860,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-model"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "ruleflow-value",
  "serde",
@@ -869,7 +869,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-server"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "axum",
  "ruleflow-engine",
@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-validate"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "ruleflow-expr",
  "ruleflow-model",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-value"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "rust_decimal",
  "serde",
@@ -902,7 +902,7 @@ dependencies = [
 
 [[package]]
 name = "ruleflow-workflow"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "ruleflow-decision",
  "ruleflow-model",

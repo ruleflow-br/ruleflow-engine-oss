@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1 — live workflow observation
+
+- Add synchronous, deterministic step-start and step-trace events with exact parallel scope paths.
+- Preserve the existing simulation APIs, JSON model, final trace and Rust 1.88 minimum.
+- Deliver trace events before uncaught evaluation errors without adding runtime dependencies.
+
 ## [0.12.0](https://github.com/ruleflow-br/ruleflow-engine-oss/releases/tag/v0.12.0) — first open-source release
 
 - Adopt Apache-2.0 for the ten engine workspace crates.

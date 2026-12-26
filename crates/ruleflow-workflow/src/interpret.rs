@@ -80,6 +80,32 @@ pub struct WorkflowTrace {
     pub state: BTreeMap<String, Value>,
 }
 
+/// Identifies a nested branch by its owning parallel step and zero-based index.
+/// Unlike the legacy reason prefix, this is unambiguous when two parallel
+/// steps use the same branch index or step ID.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkflowScope {
+    pub parallel_step: String,
+    pub branch_index: usize,
+}
+
+/// Live interpreter event. The observer receives events synchronously, at the
+/// point where execution enters a step or produces its trace, including
+/// traces emitted before an uncaught error.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum WorkflowEvent {
+    StepStarted {
+        scope: Vec<WorkflowScope>,
+        step_id: String,
+        step_type: String,
+    },
+    StepTrace {
+        scope: Vec<WorkflowScope>,
+        trace: WfStepTrace,
+    },
+}
+
 /// Errors that can occur during workflow simulation.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum WfSimError {
@@ -170,6 +196,29 @@ pub fn simulate_workflow_with_mocks(
     input: &BTreeMap<String, Value>,
     mocks: &BTreeMap<String, TaskMock>,
 ) -> Result<WorkflowTrace, WfSimError> {
+    simulate_workflow_inner(wf, decisions, input, mocks, None)
+}
+
+/// Run the same interpreter with a synchronous observer. The callback cannot
+/// change workflow state or scheduling. All legacy result fields and reason
+/// codes are preserved; no clock, I/O, or asynchronous runtime is required.
+pub fn simulate_workflow_observed(
+    wf: &Workflow,
+    decisions: &BTreeMap<String, Decision>,
+    input: &BTreeMap<String, Value>,
+    mocks: &BTreeMap<String, TaskMock>,
+    observer: &mut dyn FnMut(&WorkflowEvent),
+) -> Result<WorkflowTrace, WfSimError> {
+    simulate_workflow_inner(wf, decisions, input, mocks, Some(observer))
+}
+
+fn simulate_workflow_inner(
+    wf: &Workflow,
+    decisions: &BTreeMap<String, Decision>,
+    input: &BTreeMap<String, Value>,
+    mocks: &BTreeMap<String, TaskMock>,
+    observer: Option<&mut dyn FnMut(&WorkflowEvent)>,
+) -> Result<WorkflowTrace, WfSimError> {
     let step_map: BTreeMap<&str, &Step> = wf.steps.iter().map(|s| (s.id(), s)).collect();
 
     if !step_map.contains_key(wf.start.as_str()) {
@@ -177,21 +226,24 @@ pub fn simulate_workflow_with_mocks(
     }
 
     let mut state = input.clone();
-    let mut steps_trace: Vec<WfStepTrace> = Vec::new();
-    let mut step_counter: usize = 0;
+    let mut execution = Execution {
+        traces: Vec::new(),
+        step_counter: 0,
+        scope: Vec::new(),
+        observer,
+    };
 
     run_steps(
         &step_map,
         &wf.start,
         decisions,
         &mut state,
-        &mut steps_trace,
-        &mut step_counter,
+        &mut execution,
         mocks,
     )?;
 
     Ok(WorkflowTrace {
-        steps: steps_trace,
+        steps: execution.traces,
         state,
     })
 }
@@ -200,22 +252,58 @@ pub fn simulate_workflow_with_mocks(
 // Core interpreter loop (shared between top-level and parallel branches)
 // ---------------------------------------------------------------------------
 
+struct Execution<'a> {
+    traces: Vec<WfStepTrace>,
+    step_counter: usize,
+    scope: Vec<WorkflowScope>,
+    observer: Option<&'a mut dyn FnMut(&WorkflowEvent)>,
+}
+
+impl Execution<'_> {
+    fn started(&mut self, step: &Step) {
+        if let Some(observer) = self.observer.as_mut() {
+            observer(&WorkflowEvent::StepStarted {
+                scope: self.scope.clone(),
+                step_id: step.id().to_owned(),
+                step_type: step.type_tag().to_owned(),
+            });
+        }
+    }
+
+    fn record(&mut self, mut trace: WfStepTrace) {
+        if !self.scope.is_empty() {
+            let prefix: String = self
+                .scope
+                .iter()
+                .map(|scope| format!("PARALLEL[{}]:", scope.branch_index))
+                .collect();
+            trace.reason = format!("{prefix}{}", trace.reason);
+        }
+        if let Some(observer) = self.observer.as_mut() {
+            observer(&WorkflowEvent::StepTrace {
+                scope: self.scope.clone(),
+                trace: trace.clone(),
+            });
+        }
+        self.traces.push(trace);
+    }
+}
+
 fn run_steps(
     step_map: &BTreeMap<&str, &Step>,
     start: &str,
     decisions: &BTreeMap<String, Decision>,
     state: &mut BTreeMap<String, Value>,
-    traces: &mut Vec<WfStepTrace>,
-    step_counter: &mut usize,
+    execution: &mut Execution<'_>,
     mocks: &BTreeMap<String, TaskMock>,
 ) -> Result<(), WfSimError> {
     let mut current_id: String = start.to_string();
 
     loop {
-        if *step_counter >= STEP_LIMIT {
+        if execution.step_counter >= STEP_LIMIT {
             return Err(WfSimError::StepLimit(STEP_LIMIT));
         }
-        *step_counter += 1;
+        execution.step_counter += 1;
 
         // Deref &&Step → &Step (both & are Copy).
         let step: &Step =
@@ -226,6 +314,7 @@ fn run_steps(
                     to: current_id.clone(),
                 })?;
 
+        execution.started(step);
         match step {
             // ------------------------------------------------------------------
             // DecisionTask
@@ -260,7 +349,7 @@ fn run_steps(
                     ns.insert(t.id.clone(), Value::Object(result.outputs.clone()));
                 }
 
-                traces.push(WfStepTrace {
+                execution.record(WfStepTrace {
                     step_id: t.id.clone(),
                     step_type: "decision_task".to_string(),
                     reason: "DECISION_OK".to_string(),
@@ -286,7 +375,7 @@ fn run_steps(
                 // single pass, and re-running the same mock would fail identically.
                 let m = mocks.get(&s.id);
                 if let Some(err) = m.and_then(|mock| mock.fail.as_ref()) {
-                    traces.push(WfStepTrace {
+                    execution.record(WfStepTrace {
                         step_id: s.id.clone(),
                         step_type: "service_task".to_string(),
                         reason: format!("FAILED:{err}"),
@@ -302,7 +391,7 @@ fn run_steps(
                         Some(h) => {
                             let mut bindings = BTreeMap::new();
                             bindings.insert("next".to_string(), Value::from(h.next.clone()));
-                            traces.push(WfStepTrace {
+                            execution.record(WfStepTrace {
                                 step_id: s.id.clone(),
                                 step_type: "service_task".to_string(),
                                 reason: format!("CAUGHT:{err}"),
@@ -334,7 +423,7 @@ fn run_steps(
                         ns.insert(s.id.clone(), output);
                     }
 
-                    traces.push(WfStepTrace {
+                    execution.record(WfStepTrace {
                         step_id: s.id.clone(),
                         step_type: "service_task".to_string(),
                         reason: if is_custom {
@@ -371,7 +460,7 @@ fn run_steps(
                 // single pass, and re-running the same mock would fail identically.
                 let m = mocks.get(&h.id);
                 if let Some(err) = m.and_then(|mock| mock.fail.as_ref()) {
-                    traces.push(WfStepTrace {
+                    execution.record(WfStepTrace {
                         step_id: h.id.clone(),
                         step_type: "human_task".to_string(),
                         reason: format!("FAILED:{err}"),
@@ -387,7 +476,7 @@ fn run_steps(
                         Some(ch) => {
                             let mut bindings = BTreeMap::new();
                             bindings.insert("next".to_string(), Value::from(ch.next.clone()));
-                            traces.push(WfStepTrace {
+                            execution.record(WfStepTrace {
                                 step_id: h.id.clone(),
                                 step_type: "human_task".to_string(),
                                 reason: format!("CAUGHT:{err}"),
@@ -419,7 +508,7 @@ fn run_steps(
                         ns.insert(h.id.clone(), output);
                     }
 
-                    traces.push(WfStepTrace {
+                    execution.record(WfStepTrace {
                         step_id: h.id.clone(),
                         step_type: "human_task".to_string(),
                         reason: if is_custom {
@@ -446,7 +535,7 @@ fn run_steps(
                 let mut bindings = BTreeMap::new();
                 bindings.insert("seconds".to_string(), Value::from(w.seconds as i64));
 
-                traces.push(WfStepTrace {
+                execution.record(WfStepTrace {
                     step_id: w.id.clone(),
                     step_type: "wait".to_string(),
                     reason: "WAIT".to_string(),
@@ -517,7 +606,7 @@ fn run_steps(
                     });
                 }
 
-                traces.push(WfStepTrace {
+                execution.record(WfStepTrace {
                     step_id: g.id.clone(),
                     step_type: "gateway".to_string(),
                     reason,
@@ -543,34 +632,20 @@ fn run_steps(
             // ------------------------------------------------------------------
             Step::Parallel(p) => {
                 let n = p.branches.len();
-                let mut branch_results: Vec<(BTreeMap<String, Value>, Vec<WfStepTrace>)> =
-                    Vec::with_capacity(n);
+                let mut branch_array = Vec::with_capacity(n);
 
-                for branch in &p.branches {
-                    let (branch_state, branch_traces) =
-                        run_branch(branch, decisions, state.clone(), step_counter, mocks)?;
-                    branch_results.push((branch_state, branch_traces));
+                for (branch_index, branch) in p.branches.iter().enumerate() {
+                    execution.scope.push(WorkflowScope {
+                        parallel_step: p.id.clone(),
+                        branch_index,
+                    });
+                    let result = run_branch(branch, decisions, state.clone(), execution, mocks);
+                    execution.scope.pop();
+                    branch_array.push(Value::Object(result?));
                 }
 
-                // Append branch traces (prefixed).
-                for (bi, (_, branch_traces)) in branch_results.iter().enumerate() {
-                    for bstep in branch_traces {
-                        traces.push(WfStepTrace {
-                            step_id: bstep.step_id.clone(),
-                            step_type: bstep.step_type.clone(),
-                            reason: format!("PARALLEL[{bi}]:{}", bstep.reason),
-                            bindings: bstep.bindings.clone(),
-                        });
-                    }
-                }
-
-                // Merge the branch outputs (an array of each branch's final
-                // state) under state["tasks"][step_id], preserving the
-                // original state (RFC 0005 result-merge fix).
-                let branch_array: Vec<Value> = branch_results
-                    .into_iter()
-                    .map(|(s, _)| Value::Object(s))
-                    .collect();
+                // Merge the branch outputs under state["tasks"][step_id],
+                // preserving the original state as before.
                 let tasks_ns = state
                     .entry("tasks".to_string())
                     .or_insert_with(|| Value::Object(BTreeMap::new()));
@@ -578,7 +653,7 @@ fn run_steps(
                     ns.insert(p.id.clone(), Value::Array(branch_array));
                 }
 
-                traces.push(WfStepTrace {
+                execution.record(WfStepTrace {
                     step_id: p.id.clone(),
                     step_type: "parallel".to_string(),
                     reason: format!("PARALLEL:{n} branches"),
@@ -595,7 +670,7 @@ fn run_steps(
             // End (ASL Succeed) — terminal; stop the loop.
             // ------------------------------------------------------------------
             Step::End(e) => {
-                traces.push(WfStepTrace {
+                execution.record(WfStepTrace {
                     step_id: e.id.clone(),
                     step_type: "end".to_string(),
                     reason: "END".to_string(),
@@ -614,15 +689,15 @@ fn run_steps(
 // ---------------------------------------------------------------------------
 
 /// Run a single parallel branch on a clone of the calling state.
-/// Returns `(final_state, step_traces)`.
-/// `step_counter` is shared with the parent to enforce the global step budget.
+/// The execution context is shared to emit each branch event immediately and
+/// enforce the global step budget.
 fn run_branch(
     branch: &ParallelBranch,
     decisions: &BTreeMap<String, Decision>,
     initial_state: BTreeMap<String, Value>,
-    step_counter: &mut usize,
+    execution: &mut Execution<'_>,
     mocks: &BTreeMap<String, TaskMock>,
-) -> Result<(BTreeMap<String, Value>, Vec<WfStepTrace>), WfSimError> {
+) -> Result<BTreeMap<String, Value>, WfSimError> {
     let step_map: BTreeMap<&str, &Step> = branch.steps.iter().map(|s| (s.id(), s)).collect();
 
     if !step_map.contains_key(branch.start.as_str()) {
@@ -630,19 +705,17 @@ fn run_branch(
     }
 
     let mut state = initial_state;
-    let mut traces = Vec::new();
 
     run_steps(
         &step_map,
         &branch.start,
         decisions,
         &mut state,
-        &mut traces,
-        step_counter,
+        execution,
         mocks,
     )?;
 
-    Ok((state, traces))
+    Ok(state)
 }
 
 // ---------------------------------------------------------------------------

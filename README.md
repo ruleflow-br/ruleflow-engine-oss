@@ -20,6 +20,15 @@ This is a clean source release of the engine; license and publication status of
 other components are independent. Development was human-led with AI-assisted
 tooling, and the code is provided for independent review and reproducible testing.
 
+## Live workflow observation
+
+The backward-compatible 0.12.1 workspace adds `simulate_workflow_observed` and
+`simulate_workflow_json_observed`. The observer runs synchronously inside the
+real interpreter and receives `step_started` and `step_trace` events, including
+unambiguous parallel scope paths and trace records emitted before an uncaught
+error. The existing simulation APIs and final trace JSON remain compatible.
+No asynchronous runtime, clock or network dependency is introduced.
+
 ## Highlights
 
 - **Deterministic evaluation:** a dedicated lexer, parser and evaluator, Decimal-backed numbers, civil dates and node-level reason codes.

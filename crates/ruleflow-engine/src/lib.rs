@@ -17,8 +17,8 @@ pub use ruleflow_model::{self as model, Decision, RuleFlowProject, Workflow, MOD
 pub use ruleflow_validate::{validate_project, ValidationError, ValidationReport};
 pub use ruleflow_value::{RuleFlowDate, Value, ValueError};
 pub use ruleflow_workflow::{
-    compile_to_asl, simulate_workflow, simulate_workflow_with_mocks, CompileError, TaskMock,
-    WfSimError, WfStepTrace, WorkflowTrace,
+    compile_to_asl, simulate_workflow, simulate_workflow_observed, simulate_workflow_with_mocks,
+    CompileError, TaskMock, WfSimError, WfStepTrace, WorkflowEvent, WorkflowScope, WorkflowTrace,
 };
 
 /// Result of running a decision's embedded test cases.
@@ -187,6 +187,34 @@ pub fn simulate_workflow_json(
     input_json: &str,
     mocks_json: &str,
 ) -> Result<String, String> {
+    simulate_workflow_json_inner(workflow_json, decisions_json, input_json, mocks_json, None)
+}
+
+/// Simulate a workflow and deliver real start/trace events from the interpreter,
+/// including nested scopes and trace entries emitted before an execution error.
+pub fn simulate_workflow_json_observed(
+    workflow_json: &str,
+    decisions_json: &str,
+    input_json: &str,
+    mocks_json: &str,
+    observer: &mut dyn FnMut(&WorkflowEvent),
+) -> Result<String, String> {
+    simulate_workflow_json_inner(
+        workflow_json,
+        decisions_json,
+        input_json,
+        mocks_json,
+        Some(observer),
+    )
+}
+
+fn simulate_workflow_json_inner(
+    workflow_json: &str,
+    decisions_json: &str,
+    input_json: &str,
+    mocks_json: &str,
+    observer: Option<&mut dyn FnMut(&WorkflowEvent)>,
+) -> Result<String, String> {
     let workflow: Workflow =
         serde_json::from_str(workflow_json).map_err(|e| format!("invalid workflow JSON: {e}"))?;
     let decisions_vec: Vec<Decision> =
@@ -203,7 +231,10 @@ pub fn simulate_workflow_json(
         } else {
             serde_json::from_str(mocks_json).map_err(|e| format!("invalid mocks JSON: {e}"))?
         };
-    let trace = simulate_workflow_with_mocks(&workflow, &decisions, &input, &mocks)
-        .map_err(|e| e.to_string())?;
+    let trace = match observer {
+        Some(observer) => simulate_workflow_observed(&workflow, &decisions, &input, &mocks, observer),
+        None => simulate_workflow_with_mocks(&workflow, &decisions, &input, &mocks),
+    }
+    .map_err(|e| e.to_string())?;
     serde_json::to_string(&trace).map_err(|e| e.to_string())
 }
