@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 — open-source release candidate
+## [0.12.0](https://github.com/ruleflow-br/ruleflow-engine-oss/releases/tag/v0.12.0) — first open-source release
 
 - Adopt Apache-2.0 for the ten engine workspace crates.
 - Remove the unmaintained Chrono dependency and introduce the engine-owned
@@ -11,7 +11,6 @@
 - Set the workspace minimum Rust version to 1.88.
 - Upgrade affected Tokio, serde_json and pin-project-lite versions, enforce
   dependency, license and secret checks, and add regression testing.
-- Retain `publish = false`; this candidate is not a crates.io release.
+- Retain `publish = false`; this is not a crates.io release.
 
-The public release tag must be created only after the reviewed release gates
-are satisfied. Earlier private tags remain untouched.
+Published after native, minimum-toolchain, WASM and security checks. Earlier private tags remain untouched.

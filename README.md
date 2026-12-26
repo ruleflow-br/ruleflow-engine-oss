@@ -1,6 +1,8 @@
-# ruleflow-engine
+# RuleFlow Engine
 
-**Deterministic decision, expression and workflow engine written in Rust.**
+**A deterministic rule evaluation and workflow engine for native Rust, WebAssembly and HTTP applications.**
+
+[![CI](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/ci.yml) [![Security](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/workflows/security.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/ruleflow-br/ruleflow-engine-oss/blob/main/LICENSE) [![Release v0.12.0](https://img.shields.io/badge/release-v0.12.0-blue)](https://github.com/ruleflow-br/ruleflow-engine-oss/releases/tag/v0.12.0) [![Rust MSRV](https://img.shields.io/badge/Rust-1.88%2B-orange)](https://github.com/ruleflow-br/ruleflow-engine-oss/blob/main/Cargo.toml)
 
 RuleFlow Engine separates business rules from application code. It evaluates
 versioned JSON decision models, explains results with node-level traces,
@@ -16,13 +18,22 @@ This is a clean source release of the engine; license and publication status of
 other components are independent. Development was human-led with AI-assisted
 tooling, and the code is provided for independent review and reproducible testing.
 
+## Highlights
+
+- **Deterministic evaluation:** a dedicated lexer, parser and evaluator, Decimal-backed numbers, civil dates and node-level reason codes.
+- **Model-driven workflows:** structural validation, embedded regression cases, semantic snapshot diffs, local interpretation and compilation to Amazon States Language (ASL).
+- **Cross-target reuse:** a small Rust façade shared by an Axum HTTP adapter, a Lambda decision adapter and a separate WebAssembly binding.
+- **Reproducibility:** locked dependencies, native and Rust 1.88 CI, WASM compilation, a dependency policy and secret scanning.
+
+[Architecture and engineering trade-offs](docs/architecture.md) · [Release v0.12.0](https://github.com/ruleflow-br/ruleflow-engine-oss/releases/tag/v0.12.0) · [Date migration](docs/date-migration.md)
+
 ## Quick start
 
-Install stable Rust using [rustup](https://rustup.rs/). The HTTP demo also
-requires `curl` and `jq`.
+Install Rust 1.88 or newer using [rustup](https://rustup.rs/), plus Git. The HTTP demo also
+requires `curl` and `jq`. To reproduce the released code, check out the release tag.
 
 ```sh
-git clone https://github.com/ruleflow-br/ruleflow-engine-oss.git
+git clone --branch v0.12.0 https://github.com/ruleflow-br/ruleflow-engine-oss.git
 cd ruleflow-engine-oss
 cargo test --workspace --locked
 ```
@@ -83,7 +94,7 @@ and expression; workflow depends on value, model and decision; validation
 composes model, expression and workflow; diff depends on model. The engine
 façade re-exports the library APIs used by the server and Lambda adapters.
 
-## What v0 covers
+## Supported model features
 
 - **Decision model**: `input`, `decision_table`, `expression`, `switch`, `output` nodes.
 - **Hit policies**: `first` and `unique` (multiple matches under `unique` is an error).
@@ -104,14 +115,13 @@ façade re-exports the library APIs used by the server and Lambda adapters.
   use structured `variable <op> value` branches (→ ASL Choice); ARNs are emitted
   as `${...}` placeholders for the infra layer. Each task emits a **`ResultPath`**
   so results accumulate in state instead of replacing it — decisions land under
-  `$.decisions.<step>`, service/human tasks under `$.tasks.<step>` (RFC 0005
-  result-merge), which is what makes decision→decision chains work. Deferred:
+  `$.decisions.<step>`, service/human tasks under `$.tasks.<step>` (result-merge), which is what makes decision→decision chains work. Deferred:
   `map`, events/timers beyond `wait`, workflow-level error handlers, and
-  free-expression gateways (RFC 0003).
+  free-expression gateways.
 - **Runtime decision entry point** (`ruleflow-lambda-decision`): the in-process
   Lambda Step Functions invokes for each `decision_task`. Pure
   `(decision_model, input) → outputs`; the decision model is inlined from the
-  immutable release at deploy time (RFC 0005 / ADR 0009).
+  immutable release at deploy time in the original platform. The infrastructure is not part of this public release.
 
 ## Develop
 
@@ -128,13 +138,31 @@ cargo run --locked -p ruleflow-engine --example decision_bench --release
 cargo deny check
 ```
 
-## Public API (façade)
+## Use as a Rust library
+
+Add the public release as a Git dependency in your own Cargo project (the engine is not published to crates.io):
+
+```toml
+[dependencies]
+ruleflow-engine = { git = "https://github.com/ruleflow-br/ruleflow-engine-oss.git", tag = "v0.12.0" }
+```
+
+The façade exposes typed and JSON-oriented entry points:
 
 ```rust
-use ruleflow_engine::{validate_project, simulate, run_decision_tests, compile_to_asl};
-// JSON wrappers for the WASM bindings / HTTP server:
-use ruleflow_engine::{validate_project_json, simulate_decision_json, run_decision_tests_json, compile_workflow_json, diff_projects_json};
+use ruleflow_engine::{
+    validate_project, simulate, run_decision_tests, compile_to_asl,
+    simulate_workflow, simulate_workflow_with_mocks, diff_projects,
+};
 ```
+
+For JSON-oriented consumers, see `validate_project_json`, `simulate_decision_json`,
+`simulate_decision_batch_json`, `run_decision_tests_json`,
+`simulate_workflow_json`, `compile_workflow_json` and `diff_projects_json`
+in the [façade source](crates/ruleflow-engine/src/lib.rs). Workflow simulation is
+a Rust library API, not an additional HTTP or WASM endpoint.
+
+Generate local API documentation with `cargo doc --workspace --no-deps --locked`.
 
 ## HTTP service (`ruleflow-server`)
 
@@ -153,14 +181,24 @@ authentication or authorization on its own.
 | `POST /v1/compile-workflow` | workflow JSON | ASL state machine |
 | `POST /v1/diff` | `{from, to}` project JSONs | `ProjectDiff` (add/remove/change) |
 
-## Status
+## Release validation and limitations
 
-v0, model version `0.1.0`. Known limitations: fractional decimal **literals** on
+The first public release passed the [native and minimum-Rust CI](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/runs/51952122542) and [security checks](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/runs/51952122480). CI verifies the local HTTP example as well as the workspace and WASM core. These results are for the released commit; badges above track current `main`.
+
+Package version `0.12.0`, model version `0.1.0`. Known limitations: fractional decimal **literals** on
 the JSON wire are float-bounded (internal arithmetic stays exact); `simulate`
 re-parses expressions per call (caching is a later optimisation). `ruleflow-diff`
 matches entities by stable `id`; a reordered (but otherwise unchanged) project is
 not reported as a change, and decision-table rule moves driven by positional
 `r{index}` ids may read as add/remove rather than a move.
+
+## Related projects
+
+- [RuleFlow WASM](https://github.com/ruleflow-br/ruleflow-wasm-oss) — browser bindings and executable Node-based parity tests.
+- [RuleFlow Examples](https://github.com/ruleflow-br/ruleflow-examples-oss) — local, synthetic decision and workflow models.
+- [RuleFlow Integrations](https://github.com/ruleflow-br/integrations) — local HTTP example and historical API contracts.
+
+[Organization overview](https://github.com/ruleflow-br).
 
 ## Contributing and license
 

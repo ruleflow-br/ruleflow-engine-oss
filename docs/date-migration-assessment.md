@@ -1,6 +1,6 @@
 # Civil date dependency migration assessment
 
-Status: approved approach for the 0.12.0 candidate; validation and publication gates remain pending.
+Status: historical design assessment, implemented in [v0.12.0](https://github.com/ruleflow-br/ruleflow-engine-oss/releases/tag/v0.12.0). The analysis below records the pre-release compatibility decision. See the validation outcome at the end.
 
 ## Verified compatibility boundary
 
@@ -11,11 +11,10 @@ string; deserializing that string currently returns a `Value::String`. The
 date expression functions accept typed dates rather than implicitly
 coercing strings. Changing that behavior is out of scope.
 
-The WASM wrapper and Studio sources were inspected: both currently pin
-engine tag v0.9.0 and use the façade/model/JSON operations. No direct
+The WASM wrapper and Studio sources were inspected: both pinned
+engine tag v0.9.0 at the time of the assessment and use the façade/model/JSON operations. No direct
 construction or pattern matching of `Value::Date` with a Chrono type was
-found in their inspected Rust sources. Those version pins were not changed;
-a rebuild against the future candidate version is still required.
+found in their inspected Rust sources. That assessment did not change the pins; consumer validation was performed separately during publication.
 
 ## Options
 
@@ -62,4 +61,11 @@ migration, not fully transparent source compatibility.
 - https://docs.rs/time/latest/time/struct.Date.html
 - https://docs.rs/jiff/latest/jiff/civil/fn.date.html
 
-The maintainer has approved the versioned Rust API and toolchain migration. Publication remains blocked until validation, the advisory gate, downstream compatibility checks, and all prior rights/history/governance release gates are satisfied.
+## Publication outcome
+
+- The public v0.12.0 release implements the engine-owned wrapper, preserves the documented civil-date and JSON behavior, and declares Rust 1.88 as its minimum.
+- [Native and minimum-toolchain CI](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/runs/51952122542) and [security gates](https://github.com/ruleflow-br/ruleflow-engine-oss/actions/runs/51952122480) passed on the release commit.
+- The [public WASM bindings](https://github.com/ruleflow-br/ruleflow-wasm-oss) pin the release and passed [Node parity tests](https://github.com/ruleflow-br/ruleflow-wasm-oss/actions/runs/51952977432). The private Studio was also build-validated against the public release; that was not a full application test or public Studio release.
+- The public Git tag is a clean source snapshot. The original repository and its older private tags were not modified.
+
+For migration code and supported operations, see [the migration guide](date-migration.md).
