@@ -18,7 +18,7 @@ ruleflow-engine.workspace = true
 ruleflow-value.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
-lambda_runtime = "0.13"
+lambda_runtime = "1.5"
 tokio = { version = "1.53.3", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
